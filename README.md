@@ -6,7 +6,98 @@ it to the rule index, and only then commits its cursor, so a crash replays event
 An answer agent answers from active rules and always reports the newest source time and whether the index is
 stale (a warning after 30 minutes). All data is synthetic.
 
-PRD: [PRD-CH25-REAL-TIME-KNOWLEDGE-EVENTS](../../../PRDs/PRD-CH25-REAL-TIME-KNOWLEDGE-EVENTS.md)
+## Architecture and flow diagrams
+
+### Architecture
+
+Full description: [docs/architecture.md](docs/architecture.md)
+
+```mermaid
+flowchart LR
+    DE["Data engineer"] --> API["FastAPI app (app/main.py)"]
+    AN["Analyst"] --> API
+    MC["MCP client"] --> MCP["MCP server (app/mcp_server.py)"]
+    API --> UA["UpdateAgent (app/agent.py)"]
+    API --> AA["AnswerAgent (app/agent.py)"]
+    API --> T["Tools (app/tools.py)"]
+    MCP --> T
+    UA --> T
+    AA --> T
+    AA --> CO["Composer (app/llm.py)"]
+    CO -.-> BR["BedrockComposer, optional Amazon Bedrock Converse"]
+    T --> SL["StreamLog (app/stream.py)"]
+    T --> ST["Store (app/store.py)"]
+    SL --> ST
+    ST --> PG[("PostgreSQL records: stream, archive, applied, rule, index_state")]
+```
+
+### Request flow
+
+Full description: [docs/request-flow.md](docs/request-flow.md)
+
+```mermaid
+sequenceDiagram
+    participant A as Analyst
+    participant API as FastAPI (app/main.py)
+    participant AA as AnswerAgent (app/agent.py)
+    participant T as Tools (app/tools.py)
+    participant CO as Composer (app/llm.py)
+    participant ST as Store (app/store.py)
+    A->>API: POST /v1/questions with X-User-Id
+    API->>API: current_user checks the header and user record
+    API->>AA: answer(question, now)
+    AA->>T: freshness(store, now, warn_minutes)
+    T->>ST: get index_state record
+    AA->>T: search_rules(question)
+    T->>ST: list rule records, active only
+    alt no active rule matches
+        AA-->>API: Answer with reason no active rule matches
+    else rule matches
+        AA->>CO: phrase(question, title, excerpt)
+        AA-->>API: Answer with citations, newest source time, stale flag, warning
+    end
+    API-->>A: AnswerOut JSON
+```
+
+### Agentic flow
+
+Full description: [docs/agentic-flow.md](docs/agentic-flow.md)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Consuming
+    Consuming --> Done: no records after cursor
+    Consuming --> Archiving: read up to limit records
+    Archiving --> Applying: archive_event
+    Applying --> Applied: apply_event, new event
+    Applying --> Duplicate: already in applied record
+    Applied --> Archiving: next record
+    Duplicate --> Archiving: next record
+    Archiving --> Committing: batch finished
+    Committing --> Done: commit cursor to last seq
+    Done --> [*]
+```
+
+### MCP and agent invocations
+
+Full description: [docs/mcp-agent-invocations.md](docs/mcp-agent-invocations.md)
+
+```mermaid
+sequenceDiagram
+    participant C as MCP client
+    participant M as MCP server (app/mcp_server.py)
+    participant T as Tools (app/tools.py)
+    participant ST as Store (app/store.py)
+    C->>M: tool rules.search(query)
+    M->>M: _s binds the store on first use
+    M->>T: search_rules(store, query)
+    T->>ST: list rule records
+    M-->>C: active rules with source event id and source time
+    C->>M: tool index.freshness()
+    M->>T: freshness(store, utcnow, warn_minutes)
+    T->>ST: get index_state record
+    M-->>C: last applied time, age in minutes, stale flag, warning
+```
 
 ## Architecture
 

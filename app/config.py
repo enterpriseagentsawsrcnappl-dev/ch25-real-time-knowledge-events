@@ -12,8 +12,8 @@ class Settings(BaseSettings):
     model_provider: str = "offline"          # "offline" or "bedrock"
     bedrock_model_id: str = "anthropic.claude-3-5-haiku-20241022-v1:0"
     aws_region: str = "us-east-1"
-    warn_minutes: int = 30                   # PRD: warn when the index is older than 30 minutes
-    ingest_sla_minutes: int = 5              # PRD: event to searchable within 5 minutes (checked in tests)
+    warn_minutes: int = 30                   # warn when the index is older than 30 minutes
+    ingest_sla_minutes: int = 5              # an event is searchable within 5 minutes (checked in tests)
 
 
 @lru_cache

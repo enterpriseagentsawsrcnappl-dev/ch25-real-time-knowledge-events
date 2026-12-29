@@ -25,8 +25,7 @@ app = FastAPI(
     title="Real-Time Knowledge Updates from Events (ch25)",
     version="0.1.0",
     description="Rule-change events update an index within minutes; answers show the newest source time and warn "
-                "when the index is older than 30 minutes. Every event is archived. Synthetic rules only. "
-                "PRD: PRD-CH25-REAL-TIME-KNOWLEDGE-EVENTS.",
+                "when the index is older than 30 minutes. Every event is archived. Synthetic rules only.",
 )
 
 
